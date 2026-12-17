@@ -16,6 +16,10 @@ export BASHBREW_ARCH_NAMESPACES='
 '
 export BASHBREW_STAGING_TEMPLATE='oisupport/staging-ARCH:BUILD'
 
+# some bits of code need to detect that we're running tests, so we'll set a sentinel value to let them do so reliably
+export BASHBREW_META_SCRIPTS_RUNNING_TESTS='vigorously'
+# (with a value that's basically never going to be set accidentally, but is still easy/small to test for)
+
 dir="$(dirname "$BASH_SOURCE")"
 dir="$(readlink -ve "$dir")"
 export BASHBREW_LIBRARY="$dir/library"
@@ -72,10 +76,20 @@ rm -rf "$coverage/GOCOVERDIR" "$coverage/bin"
 mkdir -p "$coverage/GOCOVERDIR" "$coverage/bin"
 export GOCOVERDIR="${GOCOVERDIR:-"$coverage/GOCOVERDIR"}"
 
+# explicitly invalidate the "signatures" cache (which will be regenerated and then used in the second run, giving us better test coverage)
+jq --tab '.signatures[] |= "dGlhbm9uIGlzIHdyaXRpbmcgdGVzdHMsIGFuZCBoZSBoYXRlcyB0aGF0LCBidXQgaXQgbXVzdCBuZWVkcyBiZSBkb25lIEZPUiBUSEUgQ09WRVJBR0Ug8J+YrfCfkpYK"' "$dir/cache-builds.json" > "$dir/cache-builds.json.new"
+mv -f "$dir/cache-builds.json.new" "$dir/cache-builds.json"
+
+# load up the "production" (integration tests) signing key so we can hit those codepaths too
+# (without this, the code can't/won't even catch the invalid signature above 😅😂)
+BASHBREW_META_SIGN_PROD_PUBLIC_KEY="$(< "$BASHBREW_META_SCRIPTS/cmd/builds/signing/testdata/test.pub")"
+export BASHBREW_META_SIGN_PROD_PUBLIC_KEY
+
 time "$coverage/builds.sh" --cache "$dir/cache-builds.json" "$dir/sources.json" > "$dir/builds.json"
 [ -s "$coverage/bin/builds" ] # just to make sure it actually did build/use an appropriate binary 🙈
 
 # test again, but with "--cache=..." instead of "--cache ..." (which also lets us delete the cache and get slightly better coverage reports at the expense of speed / Hub requests)
+unset BASHBREW_META_SIGN_PROD_PUBLIC_KEY # also without the public key, so we hit the cache-only codepaths too 👀
 time "$coverage/builds.sh" --cache="$dir/cache-builds.json" "$dir/sources.json" > "$dir/builds.json"
 
 # test "lookup" code for more edge cases

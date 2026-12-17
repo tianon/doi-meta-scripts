@@ -90,8 +90,8 @@ func SynthesizeIndex(ctx context.Context, ref Reference) (*ocispec.Index, error)
 		}
 
 		delete(m.Annotations, AnnotationBashbrewArch) // don't trust any remote-provided value for bashbrew arch (since it's really inexpensive for us to calculate fresh and it's only a hint anyhow)
-		if m.Annotations[annotationBuildkitReferenceType] == annotationBuildkitReferenceTypeAttestation {
-			if subject := seen[m.Annotations[annotationBuildkitReferenceDigest]]; subject != nil && subject.Annotations[AnnotationBashbrewArch] != "" {
+		if m.Annotations[AnnotationBuildkitReferenceType] == AnnotationBuildkitReferenceTypeAttestation || m.ArtifactType == ArtifactTypeCosignSignature {
+			if subject := seen[m.Annotations[AnnotationBuildkitReferenceDigest]]; subject != nil && subject.Annotations[AnnotationBashbrewArch] != "" {
 				m.Annotations[AnnotationBashbrewArch] = subject.Annotations[AnnotationBashbrewArch]
 			} else {
 				// if our subject is missing, delete this entry from the index (see "i")
@@ -118,8 +118,6 @@ func SynthesizeIndex(ctx context.Context, ref Reference) (*ocispec.Index, error)
 		i++
 	}
 	index.Manifests = index.Manifests[:i] // https://go.dev/wiki/SliceTricks#filter-in-place
-
-	// TODO set an annotation on the index to specify whether or not we actually filtered anything (or whether it's safe to copy the original index as-is during arch-specific deploy instead of reconstructing it from all the parts); maybe a list of digests that were skipped/excluded?
 
 	return &index, nil
 }
